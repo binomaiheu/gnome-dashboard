@@ -1,0 +1,54 @@
+# gnome-dashboard configuration. Saved changes are picked up while it runs.
+#
+#   gnome-dashboard check --probe     validate this file and list every key the sources publish
+#   gnome-dashboard list              all source and widget types
+#   gnome-dashboard list graph        options of one type
+
+# theme:
+#   font: "Ubuntu 10"       # default: the desktop's interface font
+#   accent: "#338ced"
+#   panel: "#19191980"      # translucent panel behind widgets; `none` to draw without
+
+# Extra directories with plugin scripts. ~/.config/gnome-dashboard/plugins is always searched.
+# plugins: [~/monitoring/scripts]
+
+# Sources produce values. Each value gets a key: <source id>.<field>
+sources:
+  cpu:   {type: cpu, interval: 2}
+  mem:   {type: memory, interval: 5}
+  disk:  {type: disk, interval: 30}
+  net:   {type: network, interval: 2}
+  temps: {type: sensors, interval: 5}
+  # A script of your own, saved as ~/.config/gnome-dashboard/plugins/my_daq.py:
+  # daq: {type: my_daq.reading, interval: 10, params: {host: 10.0.0.5}}
+
+# Widgets show keys. A column stacks its children; only the column needs a position.
+widgets:
+  - type: column
+    anchor: top-right          # top-left, top, top-right, left, center, right, bottom-left, bottom, bottom-right
+    offset: [24, 24]           # distance from the anchored edges, in pixels
+    width: 320
+    panel: true
+    children:
+      - {type: clock, height: 86, align: right}
+      - {type: graph, title: CPU, source: cpu.total, window: 5m, min: 0, max: 100,
+         format: "{:.0f}", unit: "%", height: 130}
+      - type: bar
+        title: Memory and disk
+        height: 92
+        format: "{:.0f} %"
+        items:
+          - {source: mem.percent, label: RAM}
+          - {source: mem.swap_percent, label: Swap}
+          - {source: disk.root.percent, label: Disk}
+      - {type: value, title: Hottest sensor, source: temps.max, format: "{:.0f}", unit: "°C",
+         sparkline: 10m, height: 96,
+         thresholds: [{above: 85, status: warning, label: hot}]}
+      - type: graph
+        title: Network
+        window: 5m
+        format: "{:rate}"
+        height: 140
+        series:
+          - {source: net.rx_rate, label: down}
+          - {source: net.tx_rate, label: up}

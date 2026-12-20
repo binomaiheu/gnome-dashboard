@@ -1,0 +1,152 @@
+# Example dashboard showing every kind of source and widget.
+#
+#   gnome-dashboard check  -c examples/dashboard.yaml --probe    # validate, list the keys
+#   gnome-dashboard render -c examples/dashboard.yaml -o preview.png
+#   gnome-dashboard run    -c examples/dashboard.yaml
+#
+# The file is reloaded when you save it.
+
+theme:
+  panel: "#19191980"      # translucent dark panel behind each group; `none` for no panel
+
+# Directories with plugin scripts, relative to this file.
+plugins: [plugins]
+
+# ---------------------------------------------------------------------------
+# Sources produce values. Each value gets a key:  <source id>.<field>
+# ---------------------------------------------------------------------------
+sources:
+  # Built-in system metrics
+  cpu:    {type: cpu, interval: 2}
+  mem:    {type: memory, interval: 5}
+  disk:   {type: disk, interval: 30, params: {paths: ["/"]}}
+  net:    {type: network, interval: 2}
+  temps:  {type: sensors, interval: 5}
+  procs:  {type: processes, interval: 5, params: {count: 5}}
+
+  # A web API: current value plus the last 24 hours as history
+  weather:
+    type: http_json
+    interval: 15m
+    params:
+      url: "https://api.open-meteo.com/v1/forecast?latitude=52.52&longitude=13.41&current=temperature_2m&hourly=temperature_2m&past_hours=24&forecast_hours=0&timeformat=unixtime"
+      fields: {temperature: current.temperature_2m}
+      series:
+        temperature: {time: hourly.time, value: hourly.temperature_2m}
+
+  # Service checks
+  web:
+    type: http_check
+    interval: 1m
+    params:
+      targets: {gnome: "https://www.gnome.org", ubuntu: "https://ubuntu.com"}
+  dns: {type: tcp_check, interval: 1m, params: {address: "1.1.1.1:53"}}
+
+  # Personal trackers
+  newyear: {type: countdown, params: {to: "2027-01-01", since: "2026-01-01"}}
+  habit:   {type: sqlite_example.habit, interval: 5m, params: {habit: exercise}}
+
+  # Your own scripts (see plugins/daq_example.py). These are simulated.
+  station: {type: daq_example.station, interval: 5, params: {name: "Pump house"}}
+  logger:  {type: daq_example.logger, params: {rate: 1}}
+
+# ---------------------------------------------------------------------------
+# Widgets show keys. Top-level items are pinned with `anchor` and `offset`;
+# a column or row stacks its children, so only the group needs a position.
+# ---------------------------------------------------------------------------
+widgets:
+  # --- system, top right -----------------------------------------------------
+  - type: column
+    anchor: top-right
+    offset: [24, 24]
+    width: 340
+    panel: true
+    children:
+      - {type: clock, height: 86, align: right}
+      - {type: graph, title: CPU, source: cpu.total, window: 5m,
+         min: 0, max: 100, format: "{:.0f}", unit: "%", height: 130}
+      - type: bar
+        title: Memory and disk
+        height: 92
+        format: "{:.0f} %"
+        thresholds: [{above: 90, status: critical, label: full}]
+        items:
+          - {source: mem.percent, label: RAM}
+          - {source: mem.swap_percent, label: Swap}
+          - {source: disk.root.percent, label: Disk}
+      - type: row
+        height: 120
+        children:
+          - {type: gauge, title: Hottest sensor, source: temps.max, min: 20, max: 100,
+             format: "{:.0f}°", thresholds: [{above: 85, status: warning, label: hot}]}
+          - {type: value, title: Load (1 min), source: cpu.load1, format: "{:.2f}", sparkline: 10m}
+      - type: graph
+        title: Network
+        window: 5m
+        format: "{:rate}"
+        height: 140
+        series:
+          - {source: net.rx_rate, label: down}
+          - {source: net.tx_rate, label: up}
+      - type: table
+        title: Top processes
+        source: procs.top
+        height: 150
+        columns:
+          - {key: name, title: Process}
+          - {key: cpu, title: CPU, format: "{:.1f} %"}
+          - {key: memory, title: Mem, format: "{:.1f} %"}
+
+  # --- an external system through a plugin, top left ---------------------------
+  - type: column
+    anchor: top-left
+    offset: [24, 24]
+    width: 360
+    panel: true
+    children:
+      - {type: text, text: "{station.name} (simulated)", weight: semibold, height: 22}
+      - {type: graph, title: Flow, source: station.flow, window: 10m, format: "{:.1f}", unit: "l/s",
+         reference: {value: 15, label: limit}, height: 140}
+      - type: row
+        height: 150
+        children:
+          - {type: daq_example.tank, title: Level, source: station.level, max: 3.0, width: 110}
+          - type: column
+            children:
+              - {type: value, title: Logger temperature, source: logger.temperature,
+                 format: "{:.2f}", unit: "°C", sparkline: 10m, height: 96}
+              - {type: status, height: 44, up_text: running, down_text: stopped,
+                 items: [{source: station.pump_running, label: Pump}]}
+
+  # --- web API and service checks, bottom left -------------------------------
+  - type: column
+    anchor: bottom-left
+    offset: [24, 24]
+    width: 360
+    panel: true
+    children:
+      - {type: graph, title: Outside temperature (Berlin), source: weather.temperature,
+         window: 24h, fill: false, format: "{:.1f}", unit: "°C", height: 130}
+      - type: status
+        title: Services
+        height: 96
+        items:
+          - {source: web.gnome.up, label: gnome.org, detail: web.gnome.latency_ms, format: "{:.0f} ms"}
+          - {source: web.ubuntu.up, label: ubuntu.com, detail: web.ubuntu.latency_ms, format: "{:.0f} ms"}
+          - {source: dns.up, label: "DNS 1.1.1.1", detail: dns.latency_ms, format: "{:.0f} ms"}
+
+  # --- personal trackers, bottom centre --------------------------------------
+  - type: column
+    anchor: bottom
+    offset: [0, 24]
+    width: 340
+    panel: true
+    children:
+      - {type: heatmap, title: Exercise (made-up data), source: habit.days, height: 130}
+      - type: row
+        height: 76
+        children:
+          - {type: value, title: Streak, source: habit.streak, unit: days}
+          - {type: value, title: Until 2027, source: newyear.text}
+      - {type: progress, title: Year gone by, source: newyear.fraction, target: 1,
+         format: "{:.0%}", height: 62}
